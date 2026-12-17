@@ -4,8 +4,9 @@
   "description": "AI-powered grand strategy sandbox на основі Claude",
   "main": "server/index.js",
   "scripts": {
-    "start": "node --env-file-if-exists=.env server/index.js",
-    "test": "node --test test/*.test.js"
+    "start": "node scripts/launch.js",
+    "test": "node --test test/*.test.js",
+    "server": "node --env-file-if-exists=.env server/index.js"
   },
   "keywords": [],
   "author": "",
@@ -22,6 +23,6 @@
   },
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=20.12"
   }
 }

@@ -1,6 +1,7 @@
 // HTTP-сервер гри. Ключ Claude API читається лише тут (process.env) і ніколи не надсилається клієнту.
 import express from 'express';
 import path from 'node:path';
+import { exec } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { listScenarios, SCENARIOS } from './data/scenarios.js';
 import { NATIONS } from './data/nations.js';
@@ -121,12 +122,37 @@ app.post('/api/import', wrap((req) => {
   return G.clientView(state.id);
 }));
 
-const PORT = Number(process.env.PORT || 3000);
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  app.listen(PORT, () => {
-    console.log(`AI Grand Strategy: http://localhost:${PORT}`);
-    console.log(aiAvailable() ? `Claude API: увімкнено (${MODEL})` : 'Claude API: ВИМКНЕНО — задайте ANTHROPIC_API_KEY, щоб увімкнути AI-лідерів.');
+/** Запуск сервера. open=true — відкрити гру в браузері після старту. */
+export function startServer({ port = Number(process.env.PORT || 3000), open = false } = {}) {
+  return new Promise((resolve, reject) => {
+    const server = app.listen(port, '127.0.0.1', (err) => {
+      if (err) return; // Express 5 передає помилку сюди; її обробляє server.on('error')
+      const url = `http://127.0.0.1:${port}`;
+      console.log(`\nХроніки Держав запущено: ${url}`);
+      console.log(aiAvailable() ? `Claude API: увімкнено (${MODEL})` : 'Claude API: ВИМКНЕНО — задайте ANTHROPIC_API_KEY у файлі .env, щоб увімкнути AI-лідерів.');
+      console.log('Щоб зупинити гру, закрийте це вікно або натисніть Ctrl+C.\n');
+      if (open) openBrowser(url);
+      resolve(server);
+    });
+    server.on('error', (err) => {
+      if (err.code === 'EADDRINUSE') {
+        console.error(`Порт ${port} уже зайнятий — можливо, гра вже запущена. Відкрийте http://127.0.0.1:${port} або закрийте попереднє вікно.`);
+        if (open) openBrowser(`http://127.0.0.1:${port}`);
+      }
+      reject(err);
+    });
   });
+}
+
+function openBrowser(url) {
+  const cmd = process.platform === 'win32' ? `start "" "${url}"` : process.platform === 'darwin' ? `open "${url}"` : `xdg-open "${url}"`;
+  exec(cmd, (err) => {
+    if (err) console.log(`Відкрийте в браузері: ${url}`);
+  });
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  startServer().catch(() => process.exit(1));
 }
 
 export default app;
