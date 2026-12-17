@@ -1,5 +1,6 @@
 // Головний цикл симуляції: один хід = один місяць.
 import { processEconomy } from './economy.js';
+import { processInitiatives } from './initiatives.js';
 import { processPolitics } from './politics.js';
 import { processWars } from './military.js';
 import { runRuleAI } from './ai.js';
@@ -16,6 +17,7 @@ export function advanceMonth(state) {
     decayAttitudes(state);
   }
   processEconomy(state);
+  processInitiatives(state);
   recomputeAggregates(state);
   processPolitics(state);
   processWars(state);

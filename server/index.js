@@ -5,7 +5,8 @@ import { exec } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { listScenarios, SCENARIOS } from './data/scenarios.js';
 import { NATIONS } from './data/nations.js';
-import { getClientTopology } from './world/map.js';
+import { getClientTopology, FLAG_CODES } from './world/map.js';
+import { KINDS } from './engine/initiatives.js';
 import { createGame } from './engine/state.js';
 import * as G from './games.js';
 import { writeSave, listSaves, readSave, deleteSave, buildSave, parseSave } from './saves.js';
@@ -22,6 +23,7 @@ app.use(express.static(path.join(root, 'public')));
 app.use('/vendor', express.static(path.join(root, 'node_modules/d3-array/dist')));
 app.use('/vendor', express.static(path.join(root, 'node_modules/d3-geo/dist')));
 app.use('/vendor', express.static(path.join(root, 'node_modules/topojson-client/dist')));
+app.use('/flags', express.static(path.join(root, 'node_modules/flag-icons/flags/4x3'), { maxAge: '7d' }));
 
 const wrap = (fn) => async (req, res) => {
   try {
@@ -40,8 +42,13 @@ const wrap = (fn) => async (req, res) => {
 };
 
 // ---------- Метадані ----------
-app.get('/api/meta', wrap(() => ({ ai: aiInfo(), scenarios: listScenarios() })));
+app.get('/api/meta', wrap(() => ({
+  ai: aiInfo(),
+  scenarios: listScenarios(),
+  initiativeKinds: Object.fromEntries(Object.entries(KINDS).map(([k, x]) => [k, { name: x.name, icon: x.icon, desc: x.desc, min: x.min, max: x.max, cost: x.cost, target: Boolean(x.target) }])),
+})));
 app.get('/api/map', wrap(() => getClientTopology()));
+app.get('/api/flags', wrap(() => FLAG_CODES));
 
 // Перелік держав сценарію для екрана вибору країни
 const scenarioCache = {};
@@ -82,6 +89,34 @@ app.post('/api/games/:id/command', wrap((req) => {
   return { ...r, view: G.clientView(req.params.id) };
 }));
 
+// AI-радник: звернення, рішення щодо плану, стратегічні пропозиції
+app.post('/api/games/:id/advisor', wrap(async (req) => {
+  const { message, focus } = req.body ?? {};
+  const r = await G.advisor(req.params.id, String(message ?? '').trim(), focus ? String(focus) : null);
+  return { ...r, view: G.clientView(req.params.id) };
+}));
+app.post('/api/games/:id/plans/:planId', wrap((req) => {
+  const { approve, actionIds } = req.body ?? {};
+  const ids = Array.isArray(actionIds) ? actionIds.map(String) : null;
+  const r = G.decidePlan(req.params.id, req.params.planId, approve === true, ids);
+  return { results: r.results ?? [], view: G.clientView(req.params.id) };
+}));
+app.post('/api/games/:id/suggestions', wrap(async (req) => {
+  const r = await G.suggestions(req.params.id);
+  return { suggestions: r, view: G.clientView(req.params.id) };
+}));
+app.post('/api/games/:id/initiatives', wrap((req) => {
+  const r = G.launchInitiative(req.params.id, req.body?.initiative);
+  return { ...r, view: G.clientView(req.params.id) };
+}));
+app.delete('/api/games/:id/initiatives/:iniId', wrap((req) => {
+  const r = G.stopInitiative(req.params.id, req.params.iniId);
+  return { message: r.message, view: G.clientView(req.params.id) };
+}));
+app.post('/api/games/:id/rewind', wrap((req) => {
+  G.rewind(req.params.id, Number(req.body?.turn));
+  return { view: G.clientView(req.params.id) };
+}));
 app.post('/api/games/:id/chat', wrap(async (req) => {
   const { target, message } = req.body ?? {};
   const r = await G.chat(req.params.id, String(target ?? ''), String(message ?? '').trim());
@@ -93,7 +128,7 @@ app.post('/api/games/:id/orders', wrap(async (req) => {
   return { ...r, view: G.clientView(req.params.id) };
 }));
 
-app.post('/api/games/:id/ai-turn', wrap((req) => ({ started: G.forceAI(req.params.id) })));
+app.post('/api/games/:id/ai-turn', wrap((req) => ({ started: G.forceAI(req.params.id), view: G.clientView(req.params.id) })));
 app.post('/api/games/:id/settings', wrap((req) => ({ settings: G.updateSettings(req.params.id, req.body ?? {}) })));
 app.post('/api/games/:id/switch', wrap((req) => {
   G.changePlayer(req.params.id, String(req.body?.nationId ?? ''));

@@ -59,13 +59,14 @@ test('стратегічний хід: рішення лише для запит
   const s = createGame('modern', 'UKR', 1);
   const { client } = fakeClient(() => ({
     decisions: [
-      { nation: 'CHN', assessment: 'Зміцнюємо економіку', public_statement: 'Ми за мир', commands: [{ ...EMPTY, type: 'set_spending', sector: 'research', amount: 0.03 }], memory_note: null },
-      { nation: 'UKR', assessment: 'спроба керувати гравцем', public_statement: null, commands: [{ ...EMPTY, type: 'set_tax', amount: 0.05 }], memory_note: null },
+      { nation: 'CHN', assessment: 'Зміцнюємо економіку', public_statement: 'Ми за мир', commands: [{ ...EMPTY, type: 'set_spending', sector: 'research', amount: 0.03 }], initiatives: [{ kind: 'education_science', target: null, duration: 24, intensity: 'high', title: 'Китайська наука 2030' }], memory_note: null },
+      { nation: 'UKR', assessment: 'спроба керувати гравцем', public_statement: null, commands: [{ ...EMPTY, type: 'set_tax', amount: 0.05 }], initiatives: [], memory_note: null },
     ],
   }));
   setClientForTesting(client);
   const report = await strategicTurn(s, ['CHN', 'USA']);
   assert.equal(s.nations.CHN.spending.research, 0.03);
+  assert.ok(s.initiatives.some((i) => i.nation === 'CHN' && i.title === 'Китайська наука 2030' && i.status === 'active'), 'AI-держава запускає програму');
   assert.notEqual(s.nations.UKR.taxRate, 0.05, 'AI не може керувати державою гравця');
   assert.ok(report.find((x) => x.nation === 'UKR').error);
   setClientForTesting(null);

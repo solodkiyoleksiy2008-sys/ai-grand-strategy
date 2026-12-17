@@ -1,4 +1,4 @@
-// Обгортка HTTP API. Клієнт не має доступу до ключа Claude — усі AI-запити виконує сервер.
+// Обгортка HTTP API. Клієнт не має доступу до ключів AI — усі AI-запити виконує сервер.
 async function request(method, url, body) {
   const res = await fetch(url, {
     method,
@@ -23,6 +23,13 @@ async function request(method, url, body) {
 export const api = {
   meta: () => request('GET', '/api/meta'),
   map: () => request('GET', '/api/map'),
+  flags: () => request('GET', '/api/flags'),
+  advisor: (id, message, focus) => request('POST', `/api/games/${id}/advisor`, { message, focus }),
+  decidePlan: (id, planId, approve, actionIds) => request('POST', `/api/games/${id}/plans/${planId}`, { approve, actionIds }),
+  suggestions: (id) => request('POST', `/api/games/${id}/suggestions`, {}),
+  startInitiative: (id, initiative) => request('POST', `/api/games/${id}/initiatives`, { initiative }),
+  cancelInitiative: (id, iniId) => request('DELETE', `/api/games/${id}/initiatives/${iniId}`),
+  rewind: (id, turn) => request('POST', `/api/games/${id}/rewind`, { turn }),
   scenarioNations: (id) => request('GET', `/api/scenarios/${id}/nations`),
   newGame: (scenarioId, playerId) => request('POST', '/api/games', { scenarioId, playerId }),
   state: (id) => request('GET', `/api/games/${id}`),

@@ -7,6 +7,7 @@ import {
 import { executeCommand, evaluateProposal, resolveProposal, cmd, manpowerLimit, recruitCost, canPay, sustainableArmy } from './commands.js';
 import { warScoreFor, hasTruce } from './military.js';
 import { random, round, clamp } from './util.js';
+import { startInitiative, activeInitiatives } from './initiatives.js';
 
 const AGGRESSIVE_TRAITS = ['агресив', 'експансіоніст', 'реваншист', 'мілітарист', 'фанатик', 'яструб', 'провокатор', 'ризиков'];
 
@@ -35,12 +36,43 @@ export function runRuleAI(state) {
       aiMilitary(state, n);
       if (random(state) < 0.25) aiDiplomacy(state, n);
       aiWar(state, n);
+      if (n.gdp > 40 && random(state) < 0.03) aiInitiative(state, n);
     } catch (e) {
       console.error('AI error for', n.id, e);
     }
   }
   processProposalsForAI(state);
   driftRelations(state);
+}
+
+/** Власні довгострокові програми AI-держав: відповідають на їхні поточні проблеми. */
+function aiInitiative(state, n) {
+  if (activeInitiatives(state, n.id).length >= 3) return;
+  const options = [];
+  const threat = threatLevel(state, n);
+  if (n.inflation > 10) options.push(['crisis_response', 6]);
+  if (n.stability < 40) options.push(['social_program', 5], ['propaganda_campaign', isDemocracy(n.gov) ? 1 : 4]);
+  if (n.growth < 1.5) options.push(['economic_reform', 3], ['investment_attraction', n.stability > 40 ? 3 : 0], ['export_development', 2]);
+  if (threat > 0.8 || atWar(state, n.id)) options.push(['defense_industry', 3], ['military_buildup', 3 * aggression(n)]);
+  options.push(['infrastructure_program', 1.5], ['education_science', n.techLevel < 6 ? 1.5 : 0.7], ['energy_independence', 0.6]);
+  // Дипломатія: зближення з державою, з якою вже непогані відносини.
+  const partners = Object.values(state.nations).filter((o) => o.alive && o.id !== n.id && o.gdp > n.gdp * 0.3
+    && getRelation(state, n.id, o.id) > 15 && !areAllied(state, n.id, o.id));
+  const partner = partners.length ? partners[Math.floor(random(state) * partners.length)] : null;
+  if (partner) {
+    options.push(['diplomatic_campaign', 1]);
+    if (!haveTrade(state, n.id, partner.id)) options.push(['trade_negotiation', 1.5]);
+    if (threat > 0.6 && getRelation(state, n.id, partner.id) > 35) options.push(['alliance_negotiation', 1.2]);
+  }
+  const total = options.reduce((s, [, w]) => s + w, 0);
+  let r = random(state) * total;
+  const [kind] = options.find(([, w]) => (r -= w) <= 0) ?? options[0];
+  const durations = { mobilization: 3, propaganda_campaign: 6, crisis_response: 9, social_program: 12, trade_negotiation: 6, alliance_negotiation: 9, diplomatic_campaign: 12 };
+  const needsTarget = ['diplomatic_campaign', 'trade_negotiation', 'alliance_negotiation'].includes(kind);
+  startInitiative(state, n.id, {
+    kind, target: needsTarget ? partner?.id ?? null : null, duration: durations[kind] ?? 18,
+    intensity: n.treasury > n.gdp * 0.02 ? 'medium' : 'low', title: null,
+  }, { source: 'ai' });
 }
 
 function act(state, n, c) {

@@ -1,6 +1,7 @@
 // Економічна модель: щомісячне зростання ВВП територій, бюджет, борг, інфляція, технології, якість армії.
 import { atWar, haveTrade, territoriesOf, treatiesOf, addEvent } from './state.js';
 import { clamp, random, round } from './util.js';
+import { initiativeGrowth, sanctionsResistance } from './initiatives.js';
 
 export function interestRate(n) {
   const ratio = n.debt / Math.max(n.gdp, 0.01);
@@ -33,7 +34,8 @@ export function computeGrowth(state, n) {
   for (const t of treatiesOf(state, n.id, 'trade')) for (const m of t.members) if (m !== n.id) trades.add(m);
   parts.trade = Math.min(trades.size * 0.12, 1.6);
   const sanctionsOnMe = state.treaties.filter((t) => t.type === 'sanctions' && t.members[1] === n.id);
-  parts.sanctions = -Math.min(sanctionsOnMe.reduce((sum, t) => sum + clamp((state.nations[t.members[0]]?.gdp ?? 0) / 12000, 0.05, 0.6), 0), 2.5);
+  parts.sanctions = -Math.min(sanctionsOnMe.reduce((sum, t) => sum + clamp((state.nations[t.members[0]]?.gdp ?? 0) / 12000, 0.05, 0.6), 0), 2.5) * (1 - sanctionsResistance(n));
+  parts.initiatives = initiativeGrowth(state, n);
   parts.war = atWar(state, n.id) ? -0.5 - n.warExhaustion / 40 : 0;
   parts.stability = n.stability < 50 ? (n.stability - 50) / 25 : (n.stability - 50) / 60;
   parts.tax = n.taxRate > 0.35 ? -(n.taxRate - 0.35) * 12 : (0.35 - n.taxRate) * 2;

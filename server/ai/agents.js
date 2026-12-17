@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { structuredCall } from './llm.js';
 import { worldOverview, nationDetail, COMMANDS_HELP } from './context.js';
 import { CommandSchema, executeCommand, resolveProposal, proposalName } from '../engine/commands.js';
+import { InitiativeSchema, startInitiative, INITIATIVE_KINDS, KINDS } from '../engine/initiatives.js';
 import { addEvent, changeRelation, atWar } from '../engine/state.js';
 import { remember, needsSummary, MEMORY_LIMIT } from '../engine/memory.js';
 import { clamp, dateLabel, uid, round } from '../engine/util.js';
@@ -85,6 +86,7 @@ export const StrategySchema = z.object({
     assessment: z.string().max(800).describe('Внутрішня оцінка ситуації урядом'),
     public_statement: z.string().max(500).nullable().describe('Публічна заява для світових ЗМІ або null'),
     commands: z.array(CommandSchema).max(4),
+    initiatives: z.array(InitiativeSchema).max(2).describe('Нові довгострокові програми чи переговори (або порожньо)'),
     memory_note: z.string().max(300).nullable(),
   })).max(10),
 });
@@ -104,7 +106,7 @@ export function pickStrategicNations(state, count) {
 
 export async function strategicTurn(state, nationIds) {
   const system = `${ROLEPLAY_RULES}\nТи одночасно керуєш урядами кількох держав (кожна діє незалежно, у власних інтересах, без координації між собою, якщо вони не союзники). Ухвали стратегічні рішення на найближчі місяці.`;
-  const prompt = `СТАН СВІТУ:\n${worldOverview(state)}\n\n${nationIds.map((id) => `=== ДЕРЖАВА ${id} ===\n${nationDetail(state, id)}`).join('\n\n')}\n\n${COMMANDS_HELP}\n\nДля КОЖНОЇ держави (${nationIds.join(', ')}) поверни одне рішення: оцінку, необов'язкову публічну заяву та 0–4 команди. Уникай безглуздих дій; війну оголошуй лише за реальних мотивів і шансів. Поле nation — код держави.`;
+  const prompt = `СТАН СВІТУ:\n${worldOverview(state)}\n\n${nationIds.map((id) => `=== ДЕРЖАВА ${id} ===\n${nationDetail(state, id)}`).join('\n\n')}\n\n${COMMANDS_HELP}\n\nДОВГОСТРОКОВІ ПРОГРАМИ (initiatives.kind): ${INITIATIVE_KINDS.map((k) => `${k} — ${KINDS[k].name} (${KINDS[k].min}–${KINDS[k].max} міс.${KINDS[k].target ? ', потрібен target' : ''})`).join('; ')}. intensity: low|medium|high.\n\nДля КОЖНОЇ держави (${nationIds.join(', ')}) поверни одне рішення: оцінку, необов'язкову публічну заяву, 0–4 команди та 0–2 нові програми. Уникай безглуздих дій; війну оголошуй лише за реальних мотивів і шансів. Поле nation — код держави.`;
   const result = await structuredCall({ system, prompt, schema: StrategySchema, effort: 'medium', label: `strategy:${nationIds.join(',')}`, log: state.aiLog });
 
   const report = [];
@@ -117,6 +119,7 @@ export async function strategicTurn(state, nationIds) {
     n.lastStrategicTurn = state.turn;
     n.lastAssessment = d.assessment;
     const results = d.commands.map((c) => ({ command: c, ...executeCommand(state, d.nation, c, 'ai') }));
+    for (const ini of d.initiatives ?? []) results.push({ initiative: ini, ...startInitiative(state, d.nation, ini, { source: 'ai' }) });
     if (d.public_statement) {
       addEvent(state, 'statement', `🎙️ ${n.leader.name} (${n.name}): «${d.public_statement}»`, [d.nation], 2);
     }

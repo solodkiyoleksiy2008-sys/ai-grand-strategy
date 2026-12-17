@@ -107,6 +107,8 @@ export function createGame(scenarioId, playerId, seed = Date.now()) {
     memory: {},
     chats: {},
     aiLog: [],
+    initiatives: [],
+    advisor: { messages: [], plans: [], suggestions: null },
     claims: (sc.claims ?? []).map((c) => [...c]),
     truces: [],
     cooldowns: {},
@@ -322,3 +324,20 @@ export function publicNationSummary(n) {
 }
 
 export { AUTOCRACIES };
+
+/** Міжнародний вплив 0–100: економічна вага, військова сила, союзи, торгівля та ставлення інших держав. */
+export function influenceOf(state, id) {
+  const n = state.nations[id];
+  if (!n?.alive) return 0;
+  const alive = Object.values(state.nations).filter((x) => x.alive);
+  const worldGdp = alive.reduce((s, x) => s + x.gdp, 0) || 1;
+  const worldMil = alive.reduce((s, x) => s + militaryPower(x), 0) || 1;
+  const econ = Math.min(1, Math.sqrt(n.gdp / worldGdp / 0.25));
+  const mil = Math.min(1, Math.sqrt(militaryPower(n) / worldMil / 0.2));
+  const allies = alliesOf(state, id).length;
+  const trades = treatiesOf(state, id, 'trade').length;
+  const big = alive.filter((x) => x.id !== id && x.gdp > 200);
+  const avgRel = big.length ? big.reduce((s, x) => s + getRelation(state, x.id, id), 0) / big.length : 0;
+  const score = 42 * econ + 25 * mil + 10 * Math.min(allies, 12) / 12 + 8 * Math.min(trades, 15) / 15 + 10 * (avgRel + 100) / 200 + (n.nuclear ? 5 : 0);
+  return Math.round(Math.max(0, Math.min(100, score)));
+}

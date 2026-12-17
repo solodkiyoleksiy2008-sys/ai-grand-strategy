@@ -1,5 +1,7 @@
 // Менеджер активних партій: зберігає стан у пам'яті, керує фоновими AI-завданнями Claude.
-import { createGame, setPlayer, recomputeAggregates, getRelation, alliesOf, neighborsOf, atWar } from './engine/state.js';
+import { createGame, setPlayer, recomputeAggregates, getRelation, alliesOf, neighborsOf, atWar, influenceOf, enemiesOf } from './engine/state.js';
+import { activeInitiatives, describeInitiative, cancelInitiative, startInitiative } from './engine/initiatives.js';
+import { advise, approvePlan, rejectPlan, suggestActions, advisorView } from './ai/advisor.js';
 import { tick } from './engine/simulation.js';
 import { executeCommand, resolveProposal, evaluateProposal, manpowerLimit, recruitCost, sustainableArmy } from './engine/commands.js';
 import { budgetBreakdown, computeGrowth } from './engine/economy.js';
@@ -11,7 +13,7 @@ import { uid, dateLabel } from './engine/util.js';
 const games = new Map(); // id -> { state, runtime }
 
 function newRuntime() {
-  return { jobs: [], lastChronicleTurn: 0, lastStrategyTurn: 0, busy: false };
+  return { jobs: [], lastChronicleTurn: 0, lastStrategyTurn: 0, busy: false, snapshots: [] };
 }
 
 export function startGame(scenarioId, playerId) {
@@ -28,6 +30,8 @@ export function adoptState(state) {
   state.cooldowns ??= {};
   state.claims ??= [];
   state.aiLog ??= [];
+  state.initiatives ??= [];
+  state.advisor ??= { messages: [], plans: [], suggestions: null };
   for (const p of state.proposals) delete p.claudePending;
   recomputeAggregates(state);
   const runtime = newRuntime();
@@ -128,9 +132,70 @@ export function scheduleAI(game, { force = false } = {}) {
 export function advance(id, months) {
   const game = getGame(id);
   const m = Math.max(1, Math.min(12, Math.floor(months || 1)));
+  takeSnapshot(game);
   const result = tick(game.state, m);
   scheduleAI(game);
   return result;
+}
+
+// ---------- Подорож у часі: знімки стану перед кожним просуванням ----------
+const MAX_SNAPSHOTS = 36;
+function takeSnapshot(game) {
+  const { state, runtime } = game;
+  if (runtime.snapshots.at(-1)?.turn === state.turn) return;
+  runtime.snapshots.push({ turn: state.turn, date: { ...state.date }, data: JSON.stringify(state) });
+  if (runtime.snapshots.length > MAX_SNAPSHOTS) runtime.snapshots.shift();
+}
+
+export function rewind(id, turn) {
+  const game = getGame(id);
+  if (game.runtime.jobs.some((j) => j.status === 'running')) throw httpError(409, 'Зачекайте, доки AI завершить поточні завдання.');
+  const idx = game.runtime.snapshots.findIndex((s) => s.turn === turn);
+  if (idx < 0) throw httpError(404, 'Для цієї дати немає збереженого стану.');
+  const snap = game.runtime.snapshots[idx];
+  const restored = JSON.parse(snap.data);
+  restored.id = id;
+  game.state = restored;
+  recomputeAggregates(restored);
+  game.runtime.snapshots = game.runtime.snapshots.slice(0, idx);
+  game.runtime.lastStrategyTurn = restored.turn;
+  game.runtime.lastChronicleTurn = Math.min(game.runtime.lastChronicleTurn, restored.turn);
+  return restored;
+}
+
+// ---------- AI-радник ----------
+export async function advisor(id, text, focus) {
+  const { state } = getGame(id);
+  if (!aiAvailable()) throw httpError(503, 'AI не налаштовано на сервері: задайте GEMINI_API_KEY (безкоштовно) або ANTHROPIC_API_KEY у файлі .env.');
+  if (!text || text.length > 2000) throw httpError(400, 'Повідомлення має містити 1–2000 символів.');
+  if (focus && !state.nations[focus]?.alive) throw httpError(400, 'Такої держави не існує.');
+  return advise(state, text, { focus });
+}
+export function decidePlan(id, planId, approve, actionIds) {
+  const game = getGame(id);
+  const r = approve ? approvePlan(game.state, planId, actionIds) : rejectPlan(game.state, planId);
+  if (!r.ok) throw httpError(400, r.error);
+  scheduleAI(game);
+  return r;
+}
+export async function suggestions(id) {
+  const { state } = getGame(id);
+  if (!aiAvailable()) throw httpError(503, 'AI не налаштовано на сервері.');
+  return suggestActions(state);
+}
+export function launchInitiative(id, initiative) {
+  const game = getGame(id);
+  if (!initiative || typeof initiative !== 'object') throw httpError(400, 'Програму не передано.');
+  const r = startInitiative(game.state, game.state.playerId, { target: null, title: null, ...initiative }, { source: 'player' });
+  if (!r.ok) throw httpError(400, r.error);
+  return { ok: true, message: r.message };
+}
+
+export function stopInitiative(id, iniId) {
+  const { state } = getGame(id);
+  const r = cancelInitiative(state, state.playerId, iniId);
+  if (!r.ok) throw httpError(400, r.error);
+  return r;
 }
 
 export function playerCommand(id, command) {
@@ -208,6 +273,12 @@ export function clientView(id) {
     events: state.events.slice(-150),
     news: state.news.slice(-30),
     playerRelations,
+    influence: influenceOf(state, state.playerId),
+    budget: state.nations[state.playerId]?.alive ? budgetBreakdown(state.nations[state.playerId]) : null,
+    initiatives: (state.initiatives ?? []).filter((i) => i.nation === state.playerId && (i.status === 'active' || state.turn - (i.endTurn ?? 0) <= 12)).map((i) => describeInitiative(state, i)),
+    worldInitiatives: (state.initiatives ?? []).filter((i) => i.status === 'active' && i.nation !== state.playerId).length,
+    advisor: advisorView(state),
+    snapshots: runtime.snapshots.map((s) => ({ turn: s.turn, dateLabel: dateLabel(s.date) })),
     ai: {
       ...aiInfo(),
       jobs: runtime.jobs.slice(-12).map(({ id: jid, label, status, error, startedAt, finishedAt }) => ({ id: jid, label, status, error, startedAt, finishedAt })),
@@ -237,6 +308,30 @@ export function nationView(id, nationId) {
     memory: { digest: memoryDigest(state, nationId, 25), summary: state.memory[nationId]?.summary ?? '', attitudes: state.memory[nationId]?.attitudes ?? {} },
     chat: state.chats[nationId] ?? [],
     lastAssessment: nationId === state.playerId ? null : n.lastAssessment ?? null,
+    influence: n.alive ? influenceOf(state, nationId) : 0,
+    enemies: enemiesOf(state, nationId),
+    initiatives: activeInitiatives(state, nationId).map((i) => describeInitiative(state, i)),
+    problems: n.alive ? nationProblems(state, n) : [],
     proposalHint: Object.fromEntries(['alliance', 'trade'].map((t) => [t, evaluateProposal(state, { from: state.playerId, to: nationId, type: t })])),
   };
+}
+
+/** Поточні внутрішні та зовнішні проблеми держави (обчислюються з її стану, без вигадок). */
+export function nationProblems(state, n) {
+  const p = [];
+  const debtRatio = n.debt / Math.max(n.gdp, 0.01);
+  if (atWar(state, n.id)) p.push({ level: 'high', text: `Війна з: ${enemiesOf(state, n.id).map((e) => state.nations[e]?.name).join(', ')}` });
+  if (n.growth < 0) p.push({ level: n.growth < -3 ? 'high' : 'mid', text: `Економічний спад (${n.growth}% на рік)` });
+  if (n.inflation > 10) p.push({ level: n.inflation > 25 ? 'high' : 'mid', text: `Висока інфляція (${n.inflation}%)` });
+  if (debtRatio > 1) p.push({ level: debtRatio > 1.6 ? 'high' : 'mid', text: `Великий державний борг (${Math.round(debtRatio * 100)}% ВВП)` });
+  if (n.stability < 35) p.push({ level: n.stability < 20 ? 'high' : 'mid', text: `Низька стабільність (${Math.round(n.stability)})` });
+  if (n.unrest > 30) p.push({ level: n.unrest > 55 ? 'high' : 'mid', text: `Протести та заворушення (${Math.round(n.unrest)})` });
+  if (n.approval < 30) p.push({ level: 'mid', text: `Низька підтримка влади (${Math.round(n.approval)}%)` });
+  if (n.warExhaustion > 40) p.push({ level: 'mid', text: `Втома від війни (${Math.round(n.warExhaustion)})` });
+  const sanctions = state.treaties.filter((t) => t.type === 'sanctions' && t.members[1] === n.id).map((t) => state.nations[t.members[0]]?.name);
+  if (sanctions.length) p.push({ level: sanctions.length > 2 ? 'high' : 'mid', text: `Під санкціями: ${sanctions.slice(0, 5).join(', ')}${sanctions.length > 5 ? '…' : ''}` });
+  const occupied = Object.values(state.territories).filter((t) => t.owner === n.id && t.occupiedBy);
+  if (occupied.length) p.push({ level: 'high', text: `Окуповані території: ${occupied.map((t) => t.name).join(', ')}` });
+  if (n.treasury < 0) p.push({ level: 'mid', text: 'Порожня скарбниця' });
+  return p;
 }

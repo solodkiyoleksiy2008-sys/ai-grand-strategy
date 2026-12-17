@@ -63,6 +63,20 @@ export function territoryDistance(a, b) {
   return geoDistance(TERRITORIES[a].centroid, TERRITORIES[b].centroid); // радіани
 }
 
+// Детальніша карта (1:50 млн) для відображення. Межі територій симуляції лишаються з 1:110 млн,
+// а дрібні острівні держави, яких немає в симуляції, малюються як нейтральна суша.
+let clientTopology = null;
 export function getClientTopology() {
-  return topology;
+  if (clientTopology) return clientTopology;
+  const detailed = structuredClone(require('world-atlas/countries-50m.json'));
+  detailed.objects.countries.geometries = detailed.objects.countries.geometries
+    .map((g) => ({ ...g, id: territoryIdFor(g), properties: { name: g.properties?.name } }))
+    .filter((g) => g.id && g.id !== 'ATA');
+  clientTopology = detailed;
+  return clientTopology;
 }
+
+/** ISO3 → ISO2 (для прапорів). */
+export const FLAG_CODES = {};
+for (const c of worldCountries) if (c.cca3 && c.cca2) FLAG_CODES[c.cca3] = c.cca2.toLowerCase();
+FLAG_CODES.XKX = 'xk';

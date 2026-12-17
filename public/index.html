@@ -10,90 +10,97 @@
   <script src="/vendor/topojson-client.min.js"></script>
 </head>
 <body>
-  <!-- Екран старту -->
-  <section id="start-screen" class="screen">
-    <div class="start-wrap">
-      <header class="start-head">
-        <h1>Хроніки Держав</h1>
-        <p class="sub">Grand strategy sandbox із живими AI-лідерами на основі Claude або Gemini</p>
-        <p id="ai-banner" class="ai-banner"></p>
-      </header>
-      <div class="start-grid">
-        <div class="start-col">
-          <h2>1. Сценарій</h2>
-          <div id="scenario-list" class="scenario-list"></div>
-          <h2>Збережені партії</h2>
-          <div id="save-list" class="save-list"></div>
-          <label class="btn ghost file-btn">Імпортувати файл збереження<input type="file" id="import-file" accept="application/json" hidden /></label>
-        </div>
-        <div class="start-col wide">
-          <h2>2. Оберіть державу — клікніть на карті або у списку</h2>
-          <div id="start-map" class="map-box small"></div>
-          <div class="pick-row">
-            <input id="nation-search" placeholder="Пошук держави…" />
-            <div id="nation-pick-info" class="pick-info">Держава не обрана</div>
-            <button id="start-btn" class="btn primary" disabled>Почати гру</button>
-          </div>
-          <div id="nation-list" class="nation-list"></div>
-        </div>
-      </div>
+  <!-- Карта на весь екран: спільна для стартового екрана й гри -->
+  <div id="map" class="map"></div>
+  <div id="tooltip" class="tooltip hidden"></div>
+
+  <!-- Стартовий екран -->
+  <section id="start" class="float-panel start-panel">
+    <header class="sp-head">
+      <h1>Хроніки Держав</h1>
+      <p class="muted">Геополітична пісочниця, де ви керуєте державою через AI-радника</p>
+      <p id="ai-banner" class="ai-banner"></p>
+    </header>
+    <nav class="seg" id="start-tabs">
+      <button data-st="new" class="active">Нова гра</button>
+      <button data-st="load">Завантажити</button>
+    </nav>
+    <div id="st-new">
+      <h3>Сценарій</h3>
+      <div id="scenario-list" class="scenarios"></div>
+      <h3>Держава <span class="muted small">— клікніть на карті або оберіть у списку</span></h3>
+      <input id="nation-search" class="input" placeholder="Пошук держави…" />
+      <div id="nation-list" class="nation-list"></div>
+      <div id="pick-info" class="pick-info"></div>
+      <button id="start-btn" class="btn primary wide" disabled>Почати гру</button>
+    </div>
+    <div id="st-load" class="hidden">
+      <div id="save-list" class="list"></div>
+      <label class="btn ghost wide file-btn">Імпортувати файл збереження<input type="file" id="import-file" accept="application/json" hidden /></label>
     </div>
   </section>
 
-  <!-- Екран гри -->
-  <section id="game-screen" class="screen hidden">
-    <header id="topbar">
-      <div class="tb-left">
-        <span id="tb-flag" class="flag"></span>
-        <strong id="tb-name"></strong>
-        <span id="tb-date" class="date"></span>
-      </div>
-      <div id="tb-stats" class="tb-stats"></div>
-      <div class="tb-right">
-        <div class="speed">
-          <button data-speed="0" title="Пауза">⏸</button>
-          <button data-speed="1" title="Повільно">▶</button>
-          <button data-speed="2" title="Швидко">⏩</button>
-          <button data-speed="3" title="Дуже швидко">⏭</button>
-          <button id="step-btn" title="Наступний місяць">+1 міс</button>
-        </div>
-        <span id="ai-indicator" class="ai-ind" title="Стан AI"></span>
-        <button id="inbox-btn" class="btn small">📨 <span id="inbox-count">0</span></button>
-        <button id="save-btn" class="btn small">💾 Зберегти</button>
-        <button id="menu-btn" class="btn small">☰ Меню</button>
-      </div>
+  <!-- Ігровий інтерфейс -->
+  <div id="game" class="hidden">
+    <header id="topbar" class="float-bar">
+      <div class="tb-nation" id="tb-nation"></div>
+      <div class="tb-stats" id="tb-stats"></div>
     </header>
-    <main id="main">
-      <div id="map-wrap">
-        <div id="game-map" class="map-box"></div>
-        <div id="map-modes" class="map-modes">
-          <button data-mode="political" class="active">Політична</button>
-          <button data-mode="relations">Відносини</button>
-          <button data-mode="economy">Економіка</button>
-          <button data-mode="stability">Стабільність</button>
-          <button data-mode="military">Армія</button>
-          <button data-mode="blocs">Союзи</button>
-        </div>
-        <div id="map-legend" class="map-legend"></div>
-        <div id="tooltip" class="tooltip hidden"></div>
-        <div id="ticker" class="ticker"></div>
-      </div>
-      <aside id="side">
-        <nav id="tabs">
-          <button data-tab="nation" class="active">Держава</button>
-          <button data-tab="economy">Економіка</button>
-          <button data-tab="military">Армія</button>
-          <button data-tab="diplomacy">Дипломатія</button>
-          <button data-tab="orders">Накази</button>
-          <button data-tab="news">Новини</button>
-          <button data-tab="ai">AI</button>
-        </nav>
-        <div id="panel"></div>
-      </aside>
-    </main>
-  </section>
 
-  <div id="modal" class="modal hidden"><div class="modal-box"><button class="modal-close">✕</button><div id="modal-body"></div></div></div>
+    <div id="timebar" class="float-bar">
+      <button id="tb-back" class="icon-btn" title="Повернутися на місяць назад">‹</button>
+      <button id="tb-date" class="tb-date" title="Хронологія подій"></button>
+      <div class="speed" id="speed">
+        <button data-speed="0" title="Пауза (Пробіл)">❚❚</button>
+        <button data-speed="1" title="Звичайна швидкість">▶</button>
+        <button data-speed="2" title="Швидко">▶▶</button>
+        <button data-speed="3" title="Дуже швидко">▶▶▶</button>
+      </div>
+      <button id="tb-step" class="icon-btn" title="Наступний місяць">+1</button>
+      <span id="ai-ind" class="ai-ind"></span>
+      <button id="tb-menu" class="icon-btn" title="Меню">☰</button>
+    </div>
+
+    <!-- Ліва панель: центр управління через AI -->
+    <aside id="cmd" class="float-panel">
+      <header class="cmd-head">
+        <h2>Дії</h2>
+        <nav class="seg small" id="cmd-tabs">
+          <button data-tab="advisor" class="active">Радник</button>
+          <button data-tab="programs">Програми <span class="badge" id="b-programs"></span></button>
+          <button data-tab="timeline">Хроніка</button>
+          <button data-tab="inbox">Пропозиції <span class="badge hot" id="b-inbox"></span></button>
+        </nav>
+      </header>
+      <div id="cmd-body" class="cmd-body"></div>
+      <footer id="cmd-foot" class="cmd-foot">
+        <div id="focus-chip" class="focus-chip hidden"></div>
+        <form id="cmd-form" class="cmd-form">
+          <textarea id="cmd-input" rows="1" placeholder="Введіть вашу дію…"></textarea>
+          <button type="submit" id="cmd-send" class="send-btn" title="Надіслати (Enter)">➤</button>
+        </form>
+      </footer>
+    </aside>
+
+    <!-- Картка обраної держави -->
+    <aside id="country" class="float-panel hidden"></aside>
+
+    <div id="map-tools" class="map-tools">
+      <button id="zoom-in" title="Наблизити">+</button>
+      <button id="zoom-out" title="Віддалити">−</button>
+      <button id="zoom-home" title="До своєї держави">⌂</button>
+    </div>
+    <nav id="map-modes" class="map-modes float-bar">
+      <button data-mode="political" class="active">Політична</button>
+      <button data-mode="relations">Відносини</button>
+      <button data-mode="blocs">Союзи</button>
+      <button data-mode="stability">Стабільність</button>
+      <button data-mode="economy">Добробут</button>
+    </nav>
+    <div id="ticker" class="ticker"></div>
+  </div>
+
+  <div id="modal" class="modal hidden"><div class="modal-box"><button class="modal-close" title="Закрити">✕</button><div id="modal-body"></div></div></div>
   <div id="toasts"></div>
 
   <script type="module" src="/js/main.js"></script>
