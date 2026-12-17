@@ -95,7 +95,7 @@ async function nationTab(v, token) {
     <h3>Стабільність</h3>${spark(n.history, 'stab', '#d9a441')}
     ${d.allies.length ? `<h3>Союзники</h3><div class="row">${d.allies.map((a) => `<a class="pill" href="#" data-sel="${a}">${esc(v.nations[a]?.name)}</a>`).join('')}</div>` : ''}
     ${wars.length ? `<h3>Війни</h3>${wars.map((w) => warItem(v, w, id)).join('')}` : ''}
-    ${!mine && d.lastAssessment ? `<h3>Остання оцінка уряду (Claude)</h3><div class="item">${esc(d.lastAssessment)}</div>` : ''}
+    ${!mine && d.lastAssessment ? `<h3>Остання оцінка уряду (AI)</h3><div class="item">${esc(d.lastAssessment)}</div>` : ''}
     ${terr.length > 1 ? `<h3>Території</h3><div class="list">${terr.map((t) => `<div class="item row" style="justify-content:space-between"><span>${esc(t.name)} <span class="muted">${fmt(t.gdp)} млрд · ${fmt(t.population)} млн · заворушення ${Math.round(t.unrest)}${t.core !== t.owner ? ' · інша нація' : ''}</span></span>${mine && t.core !== t.owner ? `<button class="btn small" data-release="${t.id}">Надати незалежність</button>` : ''}</div>`).join('')}</div>` : ''}
     ${!mine ? `<div class="row" style="margin-top:12px"><button class="btn primary" id="go-dip">🤝 Дипломатія та переговори</button><button class="btn" id="go-mil">⚔️ Військові дії</button></div>` : ''}
     <h3>Пам'ять уряду</h3><div class="item" style="white-space:pre-wrap;font-size:12px;max-height:220px;overflow:auto">${esc(d.memory.digest || 'Поки що немає записів.')}</div>
@@ -245,7 +245,7 @@ async function diplomacyTab(v, token) {
       <span>Санкції</span><span>${sanctioning ? 'ви → їх ' : ''}${sanctioned ? 'вони → вас' : ''}${!sanctioning && !sanctioned ? 'немає' : ''}</span>
       <span>Прогноз радників</span><span class="muted">союз: ${d.proposalHint.alliance ? 'ймовірно так' : 'ймовірно ні'}; торгівля: ${d.proposalHint.trade ? 'так' : 'ні'}</span>
     </div>
-    ${pending.length ? `<div class="item">Очікують відповіді: ${pending.map((p) => PROPOSAL[p.type]).join(', ')}${v.ai.available && v.settings.aiEnabled ? ' — лідер ухвалить рішення (Claude)' : ''}</div>` : ''}
+    ${pending.length ? `<div class="item">Очікують відповіді: ${pending.map((p) => PROPOSAL[p.type]).join(', ')}${v.ai.available && v.settings.aiEnabled ? ` — лідер ухвалить рішення (${v.ai.providerName})` : ''}</div>` : ''}
     <h3>Дії</h3>
     <div class="row">
       <button class="btn small" data-act="gesture+">🤝 Дружній жест</button>
@@ -256,11 +256,11 @@ async function diplomacyTab(v, token) {
     </div>
     <div class="row"><input id="aid-n" type="number" min="0.1" step="0.1" value="1"> млрд $ <button class="btn small" id="aid-go">💵 Надати допомогу</button></div>
     <div class="row"><input id="dip-note" placeholder="Супровідний текст до жесту / пропозиції (необов'язково)" style="flex:1"></div>
-    <h3>Переговори з лідером ${v.ai.available ? '(Claude)' : ''}</h3>
+    <h3>Переговори з лідером ${v.ai.available ? `(${v.ai.providerName})` : ''}</h3>
     ${v.ai.available ? `<div class="chat" id="chat">${d.chat.map(msgHtml).join('') || '<p class="muted">Напишіть перше повідомлення. Лідер відповідатиме відповідно до інтересів своєї держави, пам\'яті та характеру — і може діяти за результатами розмови.</p>'}</div>
       <textarea id="chat-in" rows="3" placeholder="Ваше повідомлення лідерові…"></textarea>
       <div class="row"><button class="btn primary" id="chat-go">Надіслати</button><span id="chat-status" class="muted"></span></div>`
-    : '<p class="muted">Переговори в довільній формі потребують Claude API (ANTHROPIC_API_KEY на сервері). Офіційні дипломатичні дії вище працюють і без нього.</p>'}
+    : '<p class="muted">Переговори в довільній формі потребують AI (ключ Gemini або Claude у файлі .env). Офіційні дипломатичні дії вище працюють і без нього.</p>'}
   `;
   const note = () => $('#dip-note').value.trim() || null;
   P().querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => {
@@ -327,10 +327,10 @@ async function inboxView(v) {
 function ordersTab(v) {
   P().innerHTML = `
     <h2 style="margin-top:0">📜 Накази уряду</h2>
-    <p class="muted">Опишіть політику природною мовою — Claude перетворить її на конкретні дії, рушій гри перевірить кожну з них перед застосуванням.</p>
+    <p class="muted">Опишіть політику природною мовою — AI перетворить її на конкретні дії, рушій гри перевірить кожну з них перед застосуванням.</p>
     ${v.ai.available ? `<textarea id="ord-in" rows="5" placeholder="Напр.: Провести податкову реформу для середнього класу, збільшити фінансування науки та запропонувати торговельні угоди сусідам."></textarea>
     <div class="row"><button class="btn primary" id="ord-go">Віддати наказ</button><span id="ord-status" class="muted"></span></div>
-    <div id="ord-result">${app.lastOrder ?? ''}</div>` : '<p class="bad">Потрібен Claude API (ANTHROPIC_API_KEY на сервері). Без нього використовуйте вкладки «Економіка», «Армія», «Дипломатія».</p>'}
+    <div id="ord-result">${app.lastOrder ?? ''}</div>` : '<p class="bad">Потрібен AI (ключ Gemini або Claude у файлі .env). Без нього використовуйте вкладки «Економіка», «Армія», «Дипломатія».</p>'}
   `;
   $('#ord-go')?.addEventListener('click', async () => {
     const text = $('#ord-in').value.trim();
@@ -360,8 +360,8 @@ function newsTab(v) {
   const me = v.playerId;
   const events = v.events.filter((e) => (filter === 'mine' ? e.nations?.includes(me) : filter === 'important' ? e.importance >= 2 : e.importance >= 1)).slice().reverse();
   P().innerHTML = `
-    <h2 style="margin-top:0">🗞️ Світова хроніка ${v.ai.available ? '(Claude)' : ''}</h2>
-    <div class="list">${v.news.slice().reverse().slice(0, 8).map((a) => `<div class="news-card"><div class="t muted">${a.date.month}.${a.date.year} · ${esc(a.category)}</div><h4>${esc(a.headline)}</h4><p>${esc(a.body)}</p></div>`).join('') || `<p class="muted">${v.ai.available ? `Хроніка з'являється кожні ${v.settings.chronicleInterval} міс. або на вимогу у вкладці AI.` : 'Аналітична хроніка потребує Claude API.'}</p>`}</div>
+    <h2 style="margin-top:0">🗞️ Світова хроніка ${v.ai.available ? `(${v.ai.providerName})` : ''}</h2>
+    <div class="list">${v.news.slice().reverse().slice(0, 8).map((a) => `<div class="news-card"><div class="t muted">${a.date.month}.${a.date.year} · ${esc(a.category)}</div><h4>${esc(a.headline)}</h4><p>${esc(a.body)}</p></div>`).join('') || `<p class="muted">${v.ai.available ? `Хроніка з'являється кожні ${v.settings.chronicleInterval} міс. або на вимогу у вкладці AI.` : 'Аналітична хроніка потребує AI (ключ Gemini або Claude).'}</p>`}</div>
     <h3>Стрічка подій</h3>
     <div class="row">${['important', 'all', 'mine'].map((f) => `<button class="btn small ${f === filter ? 'primary' : ''}" data-f="${f}">${({ important: 'Важливі', all: 'Усі', mine: 'Мої' })[f]}</button>`).join('')}</div>
     <div class="list">${events.slice(0, 80).map((e) => `<div class="item imp${e.importance}"><div class="t">${e.date.month}.${e.date.year}</div>${esc(e.text)}</div>`).join('') || '<p class="muted">Подій ще немає.</p>'}</div>
@@ -376,10 +376,10 @@ async function aiTab(v, token) {
   if (token !== app.renderToken) return;
   const s = v.settings;
   P().innerHTML = `
-    <h2 style="margin-top:0">🧠 Claude AI</h2>
+    <h2 style="margin-top:0">🧠 ${esc(v.ai.providerName)} AI</h2>
     <div class="kv">
       <span>Стан</span><span class="${v.ai.available ? 'good' : 'bad'}">${v.ai.available ? 'підключено' : 'немає ключа API на сервері'}</span>
-      <span>Модель</span><span>${esc(v.ai.model)}</span>
+      <span>Модель</span><span>${esc(v.ai.model ?? '—')}${v.ai.free ? ' (безкоштовно, денний ліміт)' : ''}</span>
       <span>Викликів / помилок</span><span>${v.ai.usage.calls} / ${v.ai.usage.failures}</span>
       <span>Токени (вх./вих.)</span><span>${v.ai.usage.inputTokens} / ${v.ai.usage.outputTokens}</span>
     </div>

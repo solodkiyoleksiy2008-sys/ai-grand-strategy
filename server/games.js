@@ -4,7 +4,7 @@ import { tick } from './engine/simulation.js';
 import { executeCommand, resolveProposal, evaluateProposal, manpowerLimit, recruitCost, sustainableArmy } from './engine/commands.js';
 import { budgetBreakdown, computeGrowth } from './engine/economy.js';
 import { memoryDigest, needsSummary } from './engine/memory.js';
-import { aiAvailable, describeError, MODEL, usageStats } from './ai/claude.js';
+import { aiAvailable, aiInfo, aiProvider, describeError, usageStats } from './ai/llm.js';
 import { leaderChat, decideProposal, strategicTurn, pickStrategicNations, interpretOrder, writeChronicle, summarizeMemory } from './ai/agents.js';
 import { uid, dateLabel } from './engine/util.js';
 
@@ -16,6 +16,8 @@ function newRuntime() {
 
 export function startGame(scenarioId, playerId) {
   const state = createGame(scenarioId, playerId);
+  // Безкоштовний рівень Gemini має денний ліміт запитів — рідше запускаємо фонові AI-завдання.
+  if (aiProvider() === 'gemini') Object.assign(state.settings, { aiInterval: 12, aiNationsPerTurn: 6, chronicleInterval: 24 });
   games.set(state.id, { state, runtime: newRuntime() });
   return state;
 }
@@ -159,7 +161,7 @@ export async function orders(id, text) {
 
 export function forceAI(id) {
   const game = getGame(id);
-  if (!aiAvailable()) throw httpError(503, 'Claude API не налаштовано на сервері (ANTHROPIC_API_KEY).');
+  if (!aiAvailable()) throw httpError(503, 'AI не налаштовано на сервері: задайте GEMINI_API_KEY (безкоштовно) або ANTHROPIC_API_KEY у файлі .env.');
   return scheduleAI(game, { force: true }).map((j) => j.label);
 }
 
@@ -207,8 +209,7 @@ export function clientView(id) {
     news: state.news.slice(-30),
     playerRelations,
     ai: {
-      available: aiAvailable(),
-      model: MODEL,
+      ...aiInfo(),
       jobs: runtime.jobs.slice(-12).map(({ id: jid, label, status, error, startedAt, finishedAt }) => ({ id: jid, label, status, error, startedAt, finishedAt })),
       log: state.aiLog.slice(-15),
       usage: usageStats,

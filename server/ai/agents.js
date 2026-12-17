@@ -1,6 +1,6 @@
 // AI-агенти на основі Claude: лідери держав (дипломатія), стратегічний шар, накази гравця, хроніка, пам'ять.
 import { z } from 'zod';
-import { structuredCall } from './claude.js';
+import { structuredCall } from './llm.js';
 import { worldOverview, nationDetail, COMMANDS_HELP } from './context.js';
 import { CommandSchema, executeCommand, resolveProposal, proposalName } from '../engine/commands.js';
 import { addEvent, changeRelation, atWar } from '../engine/state.js';

@@ -9,7 +9,9 @@ import { getClientTopology } from './world/map.js';
 import { createGame } from './engine/state.js';
 import * as G from './games.js';
 import { writeSave, listSaves, readSave, deleteSave, buildSave, parseSave } from './saves.js';
-import { aiAvailable, MODEL, AIUnavailableError, AIResponseError, describeError } from './ai/claude.js';
+import Anthropic from '@anthropic-ai/sdk';
+import { aiInfo, AIUnavailableError, AIResponseError, describeError } from './ai/llm.js';
+import { GeminiHTTPError } from './ai/gemini.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -26,17 +28,19 @@ const wrap = (fn) => async (req, res) => {
     const out = await fn(req, res);
     if (!res.headersSent) res.json(out ?? { ok: true });
   } catch (err) {
-    let status = err.status ?? 500;
+    // Помилки зовнішнього AI API (Claude / Gemini) — зрозумілий опис українською і статус 502.
+    const upstream = err instanceof GeminiHTTPError || err instanceof Anthropic.APIError;
+    let status = upstream ? 502 : err.status ?? 500;
     if (err instanceof AIUnavailableError) status = 503;
     else if (err instanceof AIResponseError) status = 502;
-    const message = err instanceof AIUnavailableError || err instanceof AIResponseError || err.status ? err.message : describeError(err);
+    const message = upstream ? describeError(err) : err instanceof AIUnavailableError || err instanceof AIResponseError || err.status ? err.message : describeError(err);
     if (status === 500) console.error(err);
     res.status(status).json({ ok: false, error: message });
   }
 };
 
 // ---------- Метадані ----------
-app.get('/api/meta', wrap(() => ({ ai: { available: aiAvailable(), model: MODEL }, scenarios: listScenarios() })));
+app.get('/api/meta', wrap(() => ({ ai: aiInfo(), scenarios: listScenarios() })));
 app.get('/api/map', wrap(() => getClientTopology()));
 
 // Перелік держав сценарію для екрана вибору країни
@@ -129,7 +133,8 @@ export function startServer({ port = Number(process.env.PORT || 3000), open = fa
       if (err) return; // Express 5 передає помилку сюди; її обробляє server.on('error')
       const url = `http://127.0.0.1:${port}`;
       console.log(`\nХроніки Держав запущено: ${url}`);
-      console.log(aiAvailable() ? `Claude API: увімкнено (${MODEL})` : 'Claude API: ВИМКНЕНО — задайте ANTHROPIC_API_KEY у файлі .env, щоб увімкнути AI-лідерів.');
+      const ai = aiInfo();
+      console.log(ai.available ? `AI: ${ai.providerName} (${ai.model})${ai.free ? ' — безкоштовний рівень з денним лімітом' : ''}` : 'AI: ВИМКНЕНО — задайте GEMINI_API_KEY (безкоштовно) або ANTHROPIC_API_KEY у файлі .env, щоб увімкнути AI-лідерів.');
       console.log('Щоб зупинити гру, закрийте це вікно або натисніть Ctrl+C.\n');
       if (open) openBrowser(url);
       resolve(server);

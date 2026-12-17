@@ -45,8 +45,8 @@ async function initStart() {
   const b = $('#ai-banner');
   b.className = `ai-banner ${app.meta.ai.available ? 'on' : 'off'}`;
   b.textContent = app.meta.ai.available
-    ? `✅ Claude AI активний (${app.meta.ai.model}): лідери ведуть переговори, ухвалюють стратегічні рішення, пишуть хроніку.`
-    : '⚠️ Claude API не налаштовано на сервері (ANTHROPIC_API_KEY). Симуляція й правиловий AI працюють, але переговори з лідерами, накази природною мовою та хроніка недоступні.';
+    ? `✅ ${app.meta.ai.providerName} AI активний (${app.meta.ai.model})${app.meta.ai.free ? ', безкоштовно' : ''}: лідери ведуть переговори, ухвалюють стратегічні рішення, пишуть хроніку.`
+    : '⚠️ AI не налаштовано: додайте безкоштовний ключ Gemini (GEMINI_API_KEY) або ключ Claude у файл .env. Симуляція й правиловий AI працюють, але переговори з лідерами, накази природною мовою та хроніка недоступні.';
   $('#scenario-list').innerHTML = app.meta.scenarios.map((s) => `<div class="card" data-id="${s.id}"><h4>${esc(s.name)}</h4><p>${esc(s.description)}</p></div>`).join('');
   $$('#scenario-list .card').forEach((c) => c.addEventListener('click', () => selectScenario(c.dataset.id)));
   start.map = new WorldMap($('#start-map'), app.topology, {
@@ -234,7 +234,7 @@ function renderTopbar() {
   const ind = $('#ai-indicator');
   const busy = v.ai.jobs.filter((j) => j.status === 'running');
   ind.className = `ai-ind ${!v.ai.available ? 'off' : busy.length ? 'busy' : ''}`;
-  ind.textContent = !v.ai.available ? 'AI: вимкнено' : busy.length ? `🧠 Claude думає (${busy.length})` : v.settings.aiEnabled ? '🧠 Claude: готовий' : '🧠 Claude: пауза';
+  ind.textContent = !v.ai.available ? 'AI: вимкнено' : busy.length ? `🧠 ${v.ai.providerName} думає (${busy.length})` : v.settings.aiEnabled ? `🧠 ${v.ai.providerName}: готовий` : `🧠 ${v.ai.providerName}: пауза`;
 }
 
 // ---------- Карта ----------
