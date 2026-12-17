@@ -20,7 +20,7 @@ const depsReady = ['express', '@anthropic-ai/sdk', 'zod', 'd3-geo', 'topojson-cl
   .every((d) => fs.existsSync(path.join(root, 'node_modules', d, 'package.json')));
 if (!depsReady) {
   console.log('Перший запуск: встановлюю залежності (це займе хвилину-дві)…');
-  const r = spawnSync('npm', ['install', '--no-audit', '--no-fund'], { stdio: 'inherit', shell: true });
+  const r = spawnSync('npm install --no-audit --no-fund --loglevel=error', { stdio: 'inherit', shell: true });
   if (r.status !== 0) {
     console.error('Не вдалося встановити залежності. Перевірте підключення до інтернету й спробуйте ще раз.');
     process.exit(1);
